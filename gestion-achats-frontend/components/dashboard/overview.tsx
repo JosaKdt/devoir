@@ -1,26 +1,60 @@
 "use client";
-
-import { useAchatStore } from "@/lib/store";
+import React, { useEffect, useState, useMemo } from "react";
 import { StatsCard } from "./stats-card";
-import { AchatForm } from "./achat-form";
 import { Historique } from "./historique";
 import { Wallet, ShoppingCart, TrendingUp, Package } from "lucide-react";
 
+type Achat = {
+  id: string;
+  nom_produit: string;
+  prix: number;
+  date_achat: string;
+};
+
 export function Overview() {
-  const achats = useAchatStore((state) => state.achats);
-  const bilan = useAchatStore((state) => state.getBilan());
-  const topProduit = useAchatStore((state) => state.getTopProduit());
+  const [achats, setAchats] = useState<Achat[]>([]);
+  const [userId, setUserId] = useState<string | null>(null);
+  const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
-  const formatPrice = (price: number) => {
-    return new Intl.NumberFormat("fr-FR").format(Math.round(price));
-  };
+  // Récupérer le userId par défaut puis charger les achats
+  useEffect(() => {
+    async function loadData() {
+      try {
+        // 1. Récupérer le userId
+        const userRes = await fetch(`${API_URL}/default-user`);
+        const userData = await userRes.json();
+        setUserId(userData.id);
 
-  // Unique products count
-  const uniqueProducts = new Set(achats.map((a) => a.nom_produit.toLowerCase().trim())).size;
+        // 2. Charger les achats avec ce userId
+        const achatsRes = await fetch(`${API_URL}/historique?userId=${userData.id}`);
+        const achatsData = await achatsRes.json();
+        setAchats(achatsData);
+      } catch (err) {
+        console.error("Impossible de charger les données", err);
+      }
+    }
+    loadData();
+  }, [API_URL]);
+
+  const bilan = useMemo(() => achats.reduce((sum, a) => sum + a.prix, 0), [achats]);
+
+  const topProduit = useMemo(() => {
+    if (achats.length === 0) return { nom_produit: "-", count: 0 };
+    const counts: Record<string, number> = {};
+    achats.forEach((a) => {
+      const key = a.nom_produit.toLowerCase().trim();
+      counts[key] = (counts[key] || 0) + 1;
+    });
+    const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+    return { nom_produit: top[0], count: top[1] };
+  }, [achats]);
+
+  const formatPrice = (price: number) => new Intl.NumberFormat("fr-FR").format(Math.round(price));
+
+  const uniqueProducts = useMemo(() => new Set(achats.map((a) => a.nom_produit.toLowerCase().trim())).size, [achats]);
 
   return (
     <div className="space-y-6">
-      {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatsCard
           title="Total Dépenses"
@@ -50,16 +84,6 @@ export function Overview() {
           icon={Package}
           accentColor="success"
         />
-      </div>
-
-      {/* Main Content Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-1">
-          <AchatForm />
-        </div>
-        <div className="lg:col-span-2">
-          <Historique />
-        </div>
       </div>
     </div>
   );
